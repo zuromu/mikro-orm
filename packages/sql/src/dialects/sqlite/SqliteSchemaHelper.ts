@@ -933,12 +933,19 @@ export class SqliteSchemaHelper extends SchemaHelper {
     ];
 
     const columns: string[] = [];
+    const targetColumns: string[] = [];
     const renamedFrom = Object.fromEntries(
       Object.entries(changedTable.renamedColumns).map(([oldName, column]) => [column.name, oldName]),
     );
 
     for (const column of changedTable.toTable.getColumns()) {
+      // generated columns cannot be inserted into, sqlite derives their values
+      if (column.generated) {
+        continue;
+      }
+
       const fromName = renamedFrom[column.name] ?? column.name;
+      targetColumns.push(this.quote(column.name));
 
       if (changedTable.fromTable.getColumn(fromName)) {
         columns.push(this.quote(fromName));
@@ -947,7 +954,9 @@ export class SqliteSchemaHelper extends SchemaHelper {
       }
     }
 
-    sql.push(`insert into ${quotedTempName} select ${columns.join(', ')} from ${quotedName};`);
+    sql.push(
+      `insert into ${quotedTempName} (${targetColumns.join(', ')}) select ${columns.join(', ')} from ${quotedName};`,
+    );
     sql.push(`drop table ${quotedName};`);
     sql.push(`alter table ${quotedTempName} rename to ${quotedName};`);
     sql.push(...rest);
