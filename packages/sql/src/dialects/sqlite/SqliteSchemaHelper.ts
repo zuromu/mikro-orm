@@ -932,7 +932,8 @@ export class SqliteSchemaHelper extends SchemaHelper {
       first.replace(`create table ${quotedName}`, `create table ${quotedTempName}`),
     ];
 
-    const columns: string[] = [];
+    const targetColumns: string[] = [];
+    const sourceColumns: string[] = [];
     const renamedFrom = Object.fromEntries(
       Object.entries(changedTable.renamedColumns).map(([oldName, column]) => [column.name, oldName]),
     );
@@ -940,14 +941,20 @@ export class SqliteSchemaHelper extends SchemaHelper {
     for (const column of changedTable.toTable.getColumns()) {
       const fromName = renamedFrom[column.name] ?? column.name;
 
-      if (changedTable.fromTable.getColumn(fromName)) {
-        columns.push(this.quote(fromName));
-      } else {
-        columns.push(`null as ${this.quote(column.name)}`);
+      // new and generated columns are left out of the copy, so sqlite applies their defaults
+      if (column.generated || !changedTable.fromTable.getColumn(fromName)) {
+        continue;
       }
+
+      targetColumns.push(this.quote(column.name));
+      sourceColumns.push(this.quote(fromName));
     }
 
-    sql.push(`insert into ${quotedTempName} select ${columns.join(', ')} from ${quotedName};`);
+    if (targetColumns.length > 0) {
+      sql.push(
+        `insert into ${quotedTempName} (${targetColumns.join(', ')}) select ${sourceColumns.join(', ')} from ${quotedName};`,
+      );
+    }
     sql.push(`drop table ${quotedName};`);
     sql.push(`alter table ${quotedTempName} rename to ${quotedName};`);
     sql.push(...rest);
