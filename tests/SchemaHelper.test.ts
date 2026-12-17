@@ -208,6 +208,38 @@ describe('SchemaHelper', () => {
     );
   });
 
+  test('mysql column rename and comment changes keep extra and generated attributes', () => {
+    const helper = new MySqlPlatform().getSchemaHelper()!;
+
+    // MySQL MODIFY/CHANGE replaces the whole column definition, so a comment-only change or a
+    // rename must re-emit everything the column had, including ON UPDATE and generated expressions.
+    const extra = {
+      name: 'updated_at',
+      type: 'datetime',
+      nullable: false,
+      default: 'current_timestamp',
+      extra: 'on update current_timestamp',
+      comment: 'updated',
+    } as Column;
+    expect(helper.getChangeColumnCommentSQL('table', extra)).toBe(
+      "alter table `table` modify `updated_at` datetime not null default current_timestamp on update current_timestamp comment 'updated'",
+    );
+
+    const generated = {
+      name: 'total',
+      type: 'int',
+      nullable: false,
+      generated: '(qty * 2) stored',
+      comment: 'total',
+    } as Column;
+    expect(helper.getChangeColumnCommentSQL('table', generated)).toBe(
+      "alter table `table` modify `total` int generated always as (qty * 2) stored not null comment 'total'",
+    );
+    expect(helper.getRenameColumnSQL('table', 'old_total', generated)).toBe(
+      "alter table `table` change `old_total` `total` int generated always as (qty * 2) stored not null comment 'total'",
+    );
+  });
+
   test('sqlite schema helper', async () => {
     const helper = new SqlitePlatform().getSchemaHelper()!;
     expect(helper.getRenameColumnSQL('table', 'test1', { name: 'test_123' } as Column)).toBe(

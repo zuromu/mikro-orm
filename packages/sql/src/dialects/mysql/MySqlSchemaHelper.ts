@@ -761,12 +761,14 @@ export class MySqlSchemaHelper extends SchemaHelper {
   // be re-emitted on rename and comment-only paths to preserve a non-default column collation.
   private getColumnDeclarationSQL(col: Column): string {
     let ret = col.type;
+    ret += col.generated ? ` generated always as ${col.generated}` : '';
     ret += col.unsigned ? ' unsigned' : '';
     ret += col.autoincrement ? ' auto_increment' : '';
     ret += col.collation ? ` ${this.getCollateSQL(col.collation)}` : '';
     ret += ' ';
     ret += col.nullable ? 'null' : 'not null';
     ret += col.default ? ' default ' + col.default : '';
+    ret += col.extra ? ` ${col.extra}` : '';
     ret += col.comment ? ` comment ${this.platform.quoteValue(col.comment)}` : '';
 
     return ret;
