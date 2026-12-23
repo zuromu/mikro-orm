@@ -297,6 +297,26 @@ export class SqliteSchemaHelper extends SchemaHelper {
     });
   }
 
+  /**
+   * SQLite can only add a column in place when its default value is a constant and it is not a stored
+   * generated column. Everything else has to go through a table rebuild.
+   * @see https://sqlite.org/lang_altertable.html
+   */
+  private canAddColumn(column: Column): boolean {
+    if (column.generated && /\bstored\b/i.test(column.generated)) {
+      return false;
+    }
+
+    const def = column.default?.trim();
+
+    if (!def) {
+      return true;
+    }
+
+    // quoted string, blob literal, number, null or boolean
+    return /^('([^']|'')*'|x'[0-9a-f]*'|[-+]?(\d+(\.\d*)?|\.\d+)([eE][-+]?\d+)?|null|true|false)$/i.test(def);
+  }
+
   override dropForeignKey(tableName: string, constraintName: string): string {
     return '';
   }
@@ -741,6 +761,8 @@ export class SqliteSchemaHelper extends SchemaHelper {
       Utils.hasObjectKeys(diff.changedChecks) ||
       (this.options.createForeignKeyConstraints && Utils.hasObjectKeys(diff.changedForeignKeys)) ||
       Utils.hasObjectKeys(diff.changedColumns) ||
+      // sqlite cannot add a column with a non-constant default or a stored generated column
+      Object.values(diff.addedColumns).some(column => !this.canAddColumn(column)) ||
       // sqlite can only add or change a primary key by rebuilding the table
       [...Object.values(diff.addedIndexes), ...Object.values(diff.changedIndexes)].some(index => index.primary)
     ) {
