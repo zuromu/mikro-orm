@@ -658,9 +658,11 @@ export abstract class AbstractMigrator<D extends IDatabaseDriver> implements IMi
 
     if (options.to) {
       const result: RunnableMigration[] = [];
+      let found = false;
 
       for (const name of executedReversed) {
         if (name === String(options.to)) {
+          found = true;
           break;
         }
 
@@ -669,6 +671,10 @@ export abstract class AbstractMigrator<D extends IDatabaseDriver> implements IMi
         if (m) {
           result.push(m);
         }
+      }
+
+      if (!found) {
+        throw new Error(`Migration not found: ${String(options.to)}`);
       }
 
       return result;
